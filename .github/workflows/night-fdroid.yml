@@ -60,13 +60,16 @@ jobs:
         run: |
           umask 077
           python3 - <<'PY'
-          import os, base64, yaml
+          import os, base64, yaml, subprocess, hashlib
           from pathlib import Path
           for key in ('KEYSTORE_B64','STOREPASS','KEYPASS','KEYALIAS'):
               if not os.environ.get(key):
                   raise SystemExit(f'Missing signing configuration: {key}')
           Path('repo-signing.p12').write_bytes(base64.b64decode(os.environ['KEYSTORE_B64'], validate=True))
+          cert = subprocess.check_output(['keytool', '-exportcert', '-storetype', 'PKCS12', '-keystore', 'repo-signing.p12', '-storepass:env', 'STOREPASS', '-alias', os.environ['KEYALIAS']])
+          print('Repository certificate SHA256:', hashlib.sha256(cert).hexdigest())
           config = {
+              'repo_pubkey': cert.hex(),
               'repo_url': 'https://gamexos.github.io/NightXOS-Fdroid/fdroid/repo',
               'repo_name': 'NightXOS',
               'repo_description': 'Experimental NightXOS Android applications; system boot not verified',
