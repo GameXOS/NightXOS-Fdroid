@@ -29,7 +29,19 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/fdroid-venv"
           "$RUNNER_TEMP/fdroid-venv/bin/pip" install 'fdroidserver>=2.4,<3' PyYAML
           echo "$RUNNER_TEMP/fdroid-venv/bin" >> "$GITHUB_PATH"
-      - uses: android-actions/setup-android@v3
+      - name: Verify preinstalled Android SDK
+        run: |
+          set -eu
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$sdk/build-tools"
+          tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/apksigner"
+          test -x "$tools/aapt"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "$tools" >> "$GITHUB_PATH"
+          analyzer="$(find "$sdk/cmdline-tools" -name apkanalyzer -type f | sort -V | tail -1)"
+          test -x "$analyzer"
+          dirname "$analyzer" >> "$GITHUB_PATH"
       - name: Download release APKs
         env:
           GH_TOKEN: ${{ github.token }}
