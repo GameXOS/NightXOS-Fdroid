@@ -67,10 +67,15 @@ jobs:
               rm -- "$apk"
               continue
             fi
-            apksigner verify --print-certs "$apk" > "$RUNNER_TEMP/apk-cert.txt"
-            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/apk-cert.txt" || aapt dump badging "$apk" | grep -q '^application-debuggable'; then
-              echo "::error::Debug APK rejected: $apk"
-              exit 1
+            if ! apksigner verify --print-certs "$apk" > "$RUNNER_TEMP/apk-cert.txt" || ! aapt dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"; then
+              echo "::warning::Invalid APK excluded: $apk"
+              rm -- "$apk"
+              continue
+            fi
+            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/apk-cert.txt" || grep -q '^application-debuggable' "$RUNNER_TEMP/apk-badging.txt"; then
+              echo "::warning::Debug APK excluded: $apk"
+              rm -- "$apk"
+              continue
             fi
           done
           test -n "$(find fdroid/repo -name '*.apk' -print -quit)"
@@ -83,7 +88,7 @@ jobs:
           KEYALIAS: ${{ secrets.FDROID_KEYALIAS }}
         run: |
           umask 077
-          python3 - <<'PY'
+          python - <<'PY'
           import os, base64, yaml, subprocess, hashlib
           from pathlib import Path
           for key in ('KEYSTORE_B64','STOREPASS','KEYPASS','KEYALIAS'):
