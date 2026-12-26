@@ -1,15 +1,20 @@
 name: Publish NightXOS F-Droid repository
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/night-fdroid.yml']
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       release_tag:
         description: Published release containing all supported signed APKs
-        required: true
+        required: false
         type: string
       publish:
         description: Deploy the verified index to GitHub Pages
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
   pages: write
@@ -48,7 +53,26 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           mkdir -p fdroid/repo
+          if [ -z "$RELEASE_TAG" ]; then
+            RELEASE_TAG="$(gh release list --repo GameXOS/NightXOS --limit 30 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.isDraft == false)][0].tagName // empty')"
+          fi
+          test -n "$RELEASE_TAG"
           gh release download --repo GameXOS/NightXOS --pattern '*.apk' --dir fdroid/repo -- "$RELEASE_TAG"
+          test -n "$(find fdroid/repo -name '*.apk' -print -quit)"
+      - name: Verify release APKs
+        run: |
+          set -euo pipefail
+          for apk in fdroid/repo/*.apk; do
+            if [[ "${apk,,}" == *debug* ]]; then
+              rm -- "$apk"
+              continue
+            fi
+            apksigner verify --print-certs "$apk" > "$RUNNER_TEMP/apk-cert.txt"
+            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/apk-cert.txt" || aapt dump badging "$apk" | grep -q '^application-debuggable'; then
+              echo "::error::Debug APK rejected: $apk"
+              exit 1
+            fi
+          done
           test -n "$(find fdroid/repo -name '*.apk' -print -quit)"
       - name: Configure persistent repository signing
         working-directory: fdroid
@@ -98,11 +122,11 @@ jobs:
           name: NightXOS-fdroid-index
           path: _site
       - uses: actions/upload-pages-artifact@v3
-        if: inputs.publish && vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED == 'true'
+        if: (github.event_name != 'workflow_dispatch' || inputs.publish) && vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED == 'true'
         with:
           path: _site
   deploy:
-    if: inputs.publish && vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED == 'true'
+    if: (github.event_name != 'workflow_dispatch' || inputs.publish) && vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED == 'true'
     needs: index
     runs-on: ubuntu-24.04
     environment:
