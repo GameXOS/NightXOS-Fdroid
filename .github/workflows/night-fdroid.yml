@@ -54,10 +54,13 @@ jobs:
         run: |
           mkdir -p fdroid/repo
           if [ -z "$RELEASE_TAG" ]; then
-            RELEASE_TAG="$(gh release list --repo GameXOS/NightXOS --limit 30 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.isDraft == false)][0].tagName // empty')"
+            RELEASE_TAG="$(gh release list --repo GameXOS/NightXOS --limit 30 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.isDraft == false and .tagName != "fdroid-app-catalog")][0].tagName // empty')"
           fi
           test -n "$RELEASE_TAG"
           gh release download --repo GameXOS/NightXOS --pattern '*.apk' --dir fdroid/repo -- "$RELEASE_TAG"
+          if gh release view fdroid-app-catalog --repo GameXOS/NightXOS >/dev/null 2>&1; then
+            gh release download fdroid-app-catalog --repo GameXOS/NightXOS --pattern '*.apk' --dir fdroid/repo --clobber
+          fi
           test -n "$(find fdroid/repo -name '*.apk' -print -quit)"
       - name: Verify release APKs
         run: |
