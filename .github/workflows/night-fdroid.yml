@@ -6,6 +6,10 @@ on:
         description: Published release containing all supported signed APKs
         required: true
         type: string
+      publish:
+        description: Deploy the verified index to GitHub Pages
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -21,7 +25,11 @@ jobs:
       - name: Install F-Droid tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y fdroidserver python3-yaml
+          sudo apt-get install -y python3-venv openjdk-17-jdk
+          python3 -m venv "$RUNNER_TEMP/fdroid-venv"
+          "$RUNNER_TEMP/fdroid-venv/bin/pip" install 'fdroidserver>=2.4,<3' PyYAML
+          echo "$RUNNER_TEMP/fdroid-venv/bin" >> "$GITHUB_PATH"
+      - uses: android-actions/setup-android@v3
       - name: Download release APKs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,7 +57,7 @@ jobs:
           config = {
               'repo_url': 'https://gamexos.github.io/NightXOS-Fdroid/fdroid/repo',
               'repo_name': 'NightXOS',
-              'repo_description': 'Experimental NightXOS Android applications',
+              'repo_description': 'Experimental NightXOS Android applications; system boot not verified',
               'keystore': 'repo-signing.p12',
               'keystorepass': os.environ['STOREPASS'],
               'keypass': os.environ['KEYPASS'],
@@ -70,10 +78,16 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -f fdroid/repo-signing.p12 fdroid/config.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-fdroid-index
+          path: _site
       - uses: actions/upload-pages-artifact@v3
+        if: inputs.publish && vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED == 'true'
         with:
           path: _site
   deploy:
+    if: inputs.publish && vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED == 'true'
     needs: index
     runs-on: ubuntu-24.04
     environment:
